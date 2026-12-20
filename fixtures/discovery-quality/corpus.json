@@ -1,0 +1,241 @@
+{
+  "schema_version": 1,
+  "scope": [
+    {
+      "family": "AUTH",
+      "operator": "AUTH-001",
+      "unsupported": [
+        "Macro-generated authorization calls and unresolved cross-crate receiver types are not scored."
+      ]
+    },
+    {
+      "family": "CALL",
+      "operator": "CALL-001",
+      "unsupported": [
+        "Computed dependency addresses and indirect wrapper calls are not scored."
+      ]
+    },
+    {
+      "family": "EVENT",
+      "operator": "EVENT-001",
+      "unsupported": [
+        "Typed contractevent publication belongs to EVENT-002 and is not scored here."
+      ]
+    },
+    {
+      "family": "STORAGE",
+      "operator": "STORAGE-001",
+      "unsupported": [
+        "Storage handles returned by arbitrary helper functions are not scored."
+      ]
+    },
+    {
+      "family": "TOKEN",
+      "operator": "TOKEN-001",
+      "unsupported": [
+        "Custom token wrappers and transfer_from belong to different recognition contracts."
+      ]
+    },
+    {
+      "family": "TTL",
+      "operator": "TTL-001",
+      "unsupported": [
+        "Interprocedural storage aliases and numeric TTL policy correctness are not scored."
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "auth-direct",
+      "family": "AUTH",
+      "positive": true,
+      "pattern": "member.require_auth()",
+      "source": "use soroban_sdk::Address;\npub fn enroll(member: Address) { member.require_auth(); }\n",
+      "rationale": "A directly typed SDK Address performs authorization."
+    },
+    {
+      "id": "auth-qualified",
+      "family": "AUTH",
+      "positive": true,
+      "pattern": "moderator.require_auth()",
+      "source": "pub fn moderate(moderator: soroban_sdk::Address) {\n    moderator.require_auth();\n}\n",
+      "rationale": "A qualified SDK Address type supplies the same direct receiver evidence."
+    },
+    {
+      "id": "auth-lookalike",
+      "family": "AUTH",
+      "positive": false,
+      "pattern": "audit.require_auth()",
+      "source": "pub struct AuditLog;\npub fn record(audit: AuditLog) { audit.require_auth(); }\n",
+      "rationale": "An unrelated receiver must not be treated as an SDK Address."
+    },
+    {
+      "id": "auth-quoted",
+      "family": "AUTH",
+      "positive": false,
+      "pattern": "member.require_auth()",
+      "source": "pub fn describe() { let _message = \"member.require_auth()\"; }\n",
+      "rationale": "Method spelling in a string is data, not an authorization call."
+    },
+    {
+      "id": "call-direct",
+      "family": "CALL",
+      "positive": true,
+      "pattern": "&primary",
+      "source": "use soroban_sdk::{Address, Env, Symbol, Vec};\npub fn query(env: Env, primary: Address, backup: Address) {\n    env.invoke_contract::<u32>(&primary, &Symbol::new(&env, \"value\"), Vec::new(&env));\n}\n",
+      "rationale": "A direct SDK Env invocation has a simple Address target and a distinct substitute."
+    },
+    {
+      "id": "call-multiline",
+      "family": "CALL",
+      "positive": true,
+      "pattern": "&preferred",
+      "source": "pub fn read(env: soroban_sdk::Env, preferred: soroban_sdk::Address, fallback: soroban_sdk::Address) {\n    env.invoke_contract::<u32>(\n        &preferred,\n        &soroban_sdk::Symbol::new(&env, \"read\"),\n        soroban_sdk::Vec::new(&env),\n    );\n}\n",
+      "rationale": "Line breaks do not change the typed target-address substitution pattern."
+    },
+    {
+      "id": "call-lookalike",
+      "family": "CALL",
+      "positive": false,
+      "pattern": "&primary",
+      "source": "use soroban_sdk::Address;\npub struct AuditLog;\npub fn record(log: AuditLog, primary: Address, backup: Address) {\n    log.invoke_contract::<u32>(&primary, &0, ());\n}\n",
+      "rationale": "The receiver is not an SDK Env even though Address parameters are in scope."
+    },
+    {
+      "id": "call-quoted",
+      "family": "CALL",
+      "positive": false,
+      "pattern": "&primary",
+      "source": "pub fn describe() { let _message = \"env.invoke_contract(&primary, &symbol, args)\"; }\n",
+      "rationale": "An invocation written in a string has no callable target span."
+    },
+    {
+      "id": "event-direct",
+      "family": "EVENT",
+      "positive": true,
+      "pattern": "env.events().publish((1u32,), 2u32)",
+      "source": "use soroban_sdk::Env;\npub fn announce(env: Env) { env.events().publish((1u32,), 2u32); }\n",
+      "rationale": "A standalone SDK Env event publication can be removed."
+    },
+    {
+      "id": "event-multiline",
+      "family": "EVENT",
+      "positive": true,
+      "pattern": "env.events().publish(\n        (3u32,),\n        4u32,\n    )",
+      "source": "pub fn notify(env: soroban_sdk::Env) {\n    env.events().publish(\n        (3u32,),\n        4u32,\n    );\n}\n",
+      "rationale": "A multiline direct publication has one contiguous removal span."
+    },
+    {
+      "id": "event-lookalike",
+      "family": "EVENT",
+      "positive": false,
+      "pattern": "audit.events().publish((1u32,), 2u32)",
+      "source": "pub struct AuditLog;\npub fn record(audit: AuditLog) { audit.events().publish((1u32,), 2u32); }\n",
+      "rationale": "The same events/publish method chain on an unrelated type is not SDK evidence."
+    },
+    {
+      "id": "event-quoted",
+      "family": "EVENT",
+      "positive": false,
+      "pattern": "env.events().publish((1u32,), 2u32)",
+      "source": "pub fn describe() { let _message = \"env.events().publish((1u32,), 2u32)\"; }\n",
+      "rationale": "Quoted publication syntax must not create an event candidate."
+    },
+    {
+      "id": "storage-instance",
+      "family": "STORAGE",
+      "positive": true,
+      "pattern": "env.storage().instance()",
+      "source": "use soroban_sdk::Env;\npub fn read(env: Env) { let _store = env.storage().instance(); }\n",
+      "rationale": "A direct SDK storage-class accessor admits the other two classes."
+    },
+    {
+      "id": "storage-temporary",
+      "family": "STORAGE",
+      "positive": true,
+      "pattern": "env.storage().temporary()",
+      "source": "pub fn read(env: soroban_sdk::Env) {\n    let _store = env.storage().temporary();\n}\n",
+      "rationale": "A different direct SDK storage-class accessor is independently labeled positive."
+    },
+    {
+      "id": "storage-lookalike",
+      "family": "STORAGE",
+      "positive": false,
+      "pattern": "audit.storage().instance()",
+      "source": "pub struct AuditLog;\npub fn record(audit: AuditLog) { let _store = audit.storage().instance(); }\n",
+      "rationale": "A generic storage method chain is not Soroban storage."
+    },
+    {
+      "id": "storage-quoted",
+      "family": "STORAGE",
+      "positive": false,
+      "pattern": "env.storage().instance()",
+      "source": "pub fn describe() { let _message = \"env.storage().instance()\"; }\n",
+      "rationale": "A storage-class spelling in a string is not an accessor expression."
+    },
+    {
+      "id": "token-local",
+      "family": "TOKEN",
+      "positive": true,
+      "pattern": "asset.transfer(&payer, &payee, &units)",
+      "source": "use soroban_sdk::{token, Address, Env};\npub fn pay(env: Env, token_id: Address, payer: Address, payee: Address, units: i128) {\n    let asset = token::Client::new(&env, &token_id);\n    asset.transfer(&payer, &payee, &units);\n}\n",
+      "rationale": "A recognized token-client binding transfers between two distinct addresses."
+    },
+    {
+      "id": "token-inline",
+      "family": "TOKEN",
+      "positive": true,
+      "pattern": "token::Client::new(&env, &token_id).transfer(&payer, &payee, &units)",
+      "source": "use soroban_sdk::{token, Address, Env};\npub fn pay(env: Env, token_id: Address, payer: Address, payee: Address, units: i128) {\n    token::Client::new(&env, &token_id).transfer(&payer, &payee, &units);\n}\n",
+      "rationale": "An inline token-client constructor supplies direct receiver evidence."
+    },
+    {
+      "id": "token-lookalike",
+      "family": "TOKEN",
+      "positive": false,
+      "pattern": "audit.transfer(&payer, &payee, &units)",
+      "source": "use soroban_sdk::Address;\npub struct AuditLog;\npub fn record(audit: AuditLog, payer: Address, payee: Address, units: i128) {\n    audit.transfer(&payer, &payee, &units);\n}\n",
+      "rationale": "Typed addresses alone do not make an arbitrary transfer receiver a token client."
+    },
+    {
+      "id": "token-quoted",
+      "family": "TOKEN",
+      "positive": false,
+      "pattern": "asset.transfer(&payer, &payee, &units)",
+      "source": "pub fn describe() { let _message = \"asset.transfer(&payer, &payee, &units)\"; }\n",
+      "rationale": "Quoted transfer syntax cannot move value and is a negative discovery pattern."
+    },
+    {
+      "id": "ttl-instance",
+      "family": "TTL",
+      "positive": true,
+      "pattern": "env.storage().instance().extend_ttl(12, 48)",
+      "source": "use soroban_sdk::Env;\npub fn renew(env: Env) { env.storage().instance().extend_ttl(12, 48); }\n",
+      "rationale": "A direct instance-storage lifetime extension has a removable call."
+    },
+    {
+      "id": "ttl-persistent",
+      "family": "TTL",
+      "positive": true,
+      "pattern": "env.storage().persistent().extend_ttl(&7u32, 20, 80)",
+      "source": "pub fn renew(env: soroban_sdk::Env) {\n    env.storage().persistent().extend_ttl(&7u32, 20, 80);\n}\n",
+      "rationale": "The key-bearing persistent-storage form is a distinct positive pattern."
+    },
+    {
+      "id": "ttl-lookalike",
+      "family": "TTL",
+      "positive": false,
+      "pattern": "timer.extend_ttl(12, 48)",
+      "source": "pub struct Timer;\npub fn schedule(timer: Timer) { timer.extend_ttl(12, 48); }\n",
+      "rationale": "A timer method named extend_ttl is not a Soroban storage operation."
+    },
+    {
+      "id": "ttl-quoted",
+      "family": "TTL",
+      "positive": false,
+      "pattern": "env.storage().instance().extend_ttl(12, 48)",
+      "source": "pub fn describe() { let _message = \"env.storage().instance().extend_ttl(12, 48)\"; }\n",
+      "rationale": "Quoted lifetime-extension syntax is not an AST method call."
+    }
+  ]
+}

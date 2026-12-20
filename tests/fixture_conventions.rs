@@ -24,12 +24,25 @@ fn fixture_directories_follow_naming_and_layout_conventions() {
             || name.starts_with("strong-")
             || name.starts_with("equivalence-")
             || name.starts_with("compile-only")
-            || name.starts_with("workspace-");
+            || name.starts_with("workspace-")
+            || name == "discovery-quality";
 
         assert!(
             valid_prefix,
-            "fixture directory '{name}' does not follow naming convention: must start with weak-, strong-, equivalence-, compile-only, or workspace-"
+            "fixture directory '{name}' does not follow naming convention: must start with weak-, strong-, equivalence-, compile-only, workspace-, or be discovery-quality"
         );
+
+        if name == "discovery-quality" {
+            assert!(
+                path.join("corpus.json").is_file(),
+                "discovery corpus is required"
+            );
+            assert!(
+                path.join("README.md").is_file(),
+                "corpus instructions are required"
+            );
+            continue;
+        }
 
         if let Some(suffix) = name.strip_prefix("weak-") {
             weak_fixtures.insert(suffix.to_string());

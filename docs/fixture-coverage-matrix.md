@@ -56,3 +56,35 @@ When introducing a new operator to Soro Mutants:
 3. If the operator performs equivalence suppression, add cases to `fixtures/equivalence-positive` or negative.
 4. Add a row to the table above.
 5. Add the matrix configuration entry to `.github/workflows/ci.yml`.
+
+
+## Token allowance expiration lifecycle
+
+`fixtures/strong-token-allowance` pins `soroban-sdk = "=25.3.0"`.
+Its existing `asserts_allowance_state_and_spendable_balance` test remains
+the directional owner/spender and spendability oracle for **TOKEN-002**.
+
+Separate lifecycle tests now cover:
+
+- Approval at ledger 100 and spending at ledger 109.
+- Continued allowance and spending at expiration ledger 110.
+- Allowance zero at ledger 111, a rejected transfer, and unchanged balances.
+- Fresh approval after expiration restoring spending.
+- Rejection of a positive approval whose expiration ledger is already past,
+  preserving an existing valid allowance and the owner's balance.
+
+The boundary follows the pinned SDK token interface: an entry expires when
+`expiration_ledger < current_ledger`, so expiration is inclusive.
+See the [25.3.0 token interface](https://github.com/stellar/rs-soroban-sdk/blob/v25.3.0/soroban-sdk/src/token.rs)
+and [ledger test utilities](https://github.com/stellar/rs-soroban-sdk/blob/v25.3.0/soroban-sdk/src/testutils.rs).
+
+These are baseline SDK allowance-policy assertions, distinct from swapping
+the owner/spender arguments. There is no new allowance-expiration mutation
+operator, changed TOKEN-002 meaning, or security finding.
+
+```bash
+cargo test --locked --manifest-path fixtures/strong-token-allowance/Cargo.toml
+```
+
+Expected: three passing fixture tests, including the pre-existing directional
+test and the two new ledger-lifecycle tests.

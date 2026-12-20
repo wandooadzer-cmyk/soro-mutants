@@ -1,3 +1,8 @@
+#[path = "support/conformance.rs"]
+mod conformance;
+#[path = "support/discovery.rs"]
+mod discovery;
+
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -383,39 +388,49 @@ fn multiline_event_token_and_ttl_mutations_retain_original_byte_ranges() {
         "    ); // ttl tail\n",
         "}\n"
     );
-    let root = project(source);
-    let mutants = list(&root);
-    for operator in ["TOKEN-001", "EVENT-001", "TTL-001"] {
-        let mutant = mutants
-            .iter()
-            .find(|m| m["operator"] == operator)
-            .unwrap_or_else(|| panic!("missing {operator}: {mutants:#?}"));
+    let negative_cases = [
+        (
+            "unrelated receiver methods",
+            "pub struct Logger; pub fn log(logger: Logger) { logger.transfer(&1, &2, &3); logger.publish((1,), 2); logger.extend_ttl(3, 9); }",
+        ),
+        (
+            "same names inside strings and comments",
+            "pub fn note() { let _ = \"client.transfer(&from, &to, &amount); env.events().publish((1,), 2); env.storage().instance().extend_ttl(3, 9)\"; /* env.events().publish((1,), 2); */ }",
+        ),
+    ];
+    for (operator, original, replacement) in [
+        (
+            "TOKEN-001",
+            "client.transfer(\n        &from,\n        &to,\n        &amount,\n    )",
+            "client.transfer(&to, &from, &amount)",
+        ),
+        (
+            "EVENT-001",
+            "env.events().publish(\n        (\"transfer\",),\n        (&from, &to),\n    )",
+            "()",
+        ),
+        (
+            "TTL-001",
+            "env.storage().instance().extend_ttl(\n        3,\n        9,\n    )",
+            "()",
+        ),
+    ] {
+        let mutant = conformance::assert_operator_conformance(
+            operator,
+            source,
+            original,
+            replacement,
+            &negative_cases,
+        );
         let span = &mutant["span"];
-        let start_line = span["line"].as_u64().unwrap() as usize;
-        let end_line = span["end_line"].as_u64().unwrap() as usize;
-        assert!(end_line > start_line, "{operator} needs a multiline span");
-        let start = byte_offset(
-            source,
-            start_line,
-            span["column"].as_u64().unwrap() as usize,
+        assert!(
+            span["end_line"].as_u64().unwrap() > span["line"].as_u64().unwrap(),
+            "{operator} needs a multiline span"
         );
-        let end = byte_offset(
-            source,
-            end_line,
-            span["end_column"].as_u64().unwrap() as usize,
-        );
-        assert_eq!(&source[start..end], mutant["original"].as_str().unwrap());
-        let mutated = format!(
-            "{}{}{}",
-            &source[..start],
-            mutant["replacement"].as_str().unwrap(),
-            &source[end..]
-        );
-        assert!(mutated.starts_with(&source[..start]));
-        assert!(mutated.ends_with(&source[end..]));
+        let (start, end) = discovery::byte_range(source, &mutant);
+        let mutated = format!("{}{}{}", &source[..start], replacement, &source[end..]);
         assert!(mutated.contains("// transfer tail"));
         assert!(mutated.contains("// event tail"));
         assert!(mutated.contains("// ttl tail"));
     }
-    fs::remove_dir_all(root).unwrap();
 }

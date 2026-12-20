@@ -92,3 +92,99 @@ already supported by existing built-in recognizers is otherwise unchanged.
 
 Run the regression tests with `cargo test --all`, and inspect the example
 fixture in `fixtures/equivalence-semantic-edge-cases/src/lib.rs`.
+
+
+## Independently labeled discovery corpus
+
+`fixtures/discovery-quality/corpus.json` is a separate source-pattern
+corpus, not a copy of the weak/strong contract fixtures and not generated
+from recognizer output. Each manually authored case has an explicit family,
+positive/negative label, unique source-span pattern, and rationale. The
+labels follow the documented operator contracts; they are reviewable
+reference annotations, not a claim of external annotation review.
+
+The initial corpus has **24 cases**: two positive patterns and two negative
+boundaries for each representative family below. Positive variants include
+direct, qualified, inline, and multiline syntax. Negative variants cover
+unrelated receiver types and method spellings inside strings.
+
+| Family | Scoped operator | Positive cases | Negative cases |
+| --- | --- | ---: | ---: |
+| AUTH | AUTH-001 | 2 | 2 |
+| CALL | CALL-001 | 2 | 2 |
+| EVENT | EVENT-001 | 2 | 2 |
+| STORAGE | STORAGE-001 | 2 | 2 |
+| TOKEN | TOKEN-001 | 2 | 2 |
+| TTL | TTL-001 | 2 | 2 |
+
+This is a bounded benchmark of six representative IDs, **not** an exhaustive
+measurement of all 23 operators. Other IDs emitted by the CLI are excluded
+from its scope. Source is parsed/discovered without compiling the snippets
+or requiring an SDK dependency in the temporary projects.
+
+### Measurement definitions
+
+The unit is a labeled source location for the scoped operator, identified
+by UTF-8 byte range. Alternate replacements for the same range are one
+discovery prediction, so STORAGE-001's two alternative classes do not count
+twice.
+
+- **TP**: a positive labeled range is discovered by the scoped operator.
+- **FN**: a positive labeled range is not discovered.
+- **FP**: a negative labeled range is discovered, or an extra, unannotated
+  range is discovered in a case.
+- **TN**: the negative labeled range is not discovered.
+- **Precision** = TP / (TP + FP).
+- **Recall** = TP / (TP + FN).
+
+Zero denominators produce JSON `null` and human-readable `n/a`,
+not a perfect score. Counts are aggregated per family before computing ratios.
+Every discovered range is checked against the CLI's original-source text.
+
+### Reproduction and expected reference output
+
+```bash
+cargo test --locked --test semantic_discovery_quality -- --nocapture
+```
+
+The test runs the actual discovery CLI, prints a per-family count/ratio
+table and a deterministic JSON report, then asserts agreement with the
+reference annotations. It prints measurements before asserting, retaining
+actual evidence when a regression causes a failure. Separate scoring tests
+cover false positives, missed patterns, extra locations, and empty denominators.
+
+The following are **expected reference values to validate**, not locally
+observed benchmark results for this change:
+
+| Family | TP | FP | FN | TN | Expected precision | Expected recall |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| AUTH | 2 | 0 | 0 | 2 | 1.000 | 1.000 |
+| CALL | 2 | 0 | 0 | 2 | 1.000 | 1.000 |
+| EVENT | 2 | 0 | 0 | 2 | 1.000 | 1.000 |
+| STORAGE | 2 | 0 | 0 | 2 | 1.000 | 1.000 |
+| TOKEN | 2 | 0 | 0 | 2 | 1.000 | 1.000 |
+| TTL | 2 | 0 | 0 | 2 | 1.000 | 1.000 |
+
+Report the actual command output and revision when publishing measurements.
+Do not present this expected-output table as an executed experiment.
+
+### Unsupported and unmeasured cases
+
+The manifest records limits for every family:
+
+- AUTH: macro-generated calls and unresolved cross-crate receiver types.
+- CALL: computed dependency addresses and indirect wrapper calls.
+- EVENT: typed contract events, which belong to EVENT-002.
+- STORAGE: storage handles returned by arbitrary helpers.
+- TOKEN: custom token wrappers and transfer_from recognition.
+- TTL: interprocedural storage aliases and numeric lifetime-policy correctness.
+
+These forms are outside this corpus, not labeled negative merely because
+discovery cannot resolve them. No recall claim applies to unsupported forms,
+other operator IDs, or arbitrary real-world projects. Adding support requires
+new independently justified labels, rather than copying current predictions
+into the expected data.
+
+This benchmark measures **discovery precision and recall** only. It does not
+measure runtime mutation detection, test-suite adequacy, exploitability, or
+vulnerabilities. A surviving mutant remains a test-sensitivity signal.

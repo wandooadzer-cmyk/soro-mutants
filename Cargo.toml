@@ -11,9 +11,10 @@ keywords = ["stellar", "soroban", "mutation-testing", "smart-contracts", "testin
 categories = ["development-tools::testing"]
 include = [
     "src/**",
+    "examples/**",
     "Cargo.toml",
     "Cargo.lock",
-    "README.md",
+    "/README.md",
     "LICENSE",
     "CONTRIBUTING.md",
     "SECURITY.md",

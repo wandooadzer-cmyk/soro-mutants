@@ -2,7 +2,8 @@
 
 Use this guide for **built-in Soroban semantic operators**. The
 [compile-time extension prototype](extensions.md) is separate and does not
-register operators in the CLI. Read [the operator catalog](operators.md) and
+register operators in the stock CLI. Its alternate executable explicitly
+registers operators for its own discovery reports. Read [the operator catalog](operators.md) and
 [maintainer architecture](v1-maintainer-architecture.md) first.
 
 For a complete weak-to-strong example, see [Interpreting surviving mutants](surviving-mutants.md).
@@ -107,5 +108,56 @@ any `UNVIABLE` outcome; do not count it as killed.
   ordering and breaks reproducibility.
 - A passing test baseline is mandatory before classifying mutants.
 - A surviving mutant is evidence about test sensitivity, not a security finding.
-- The current CLI has no dynamic operator loading: modifying only
-  `src/lib.rs` extension examples will not expose a new built-in operator.
+- The current CLI has no dynamic operator loading: registering an operator in
+  `extension::v1::OperatorRegistry` affects the alternate embedding executable,
+  not the stock CLI's built-in operators.
+
+
+## Reusable operator conformance harness
+
+`tests/support/conformance.rs` provides
+`assert_operator_conformance(operator, positive, original, replacement, negatives)`.
+Import it together with `tests/support/discovery.rs` from an integration test:
+
+```rust
+#[path = "support/conformance.rs"]
+mod conformance;
+#[path = "support/discovery.rs"]
+mod discovery;
+
+#[test]
+fn authorization_contract() {
+    conformance::assert_operator_conformance(
+        "AUTH-001",
+        "pub fn allow(user: soroban_sdk::Address) { user.require_auth(); }",
+        "user.require_auth()",
+        "()",
+        &[(
+            "ordinary logger",
+            "pub struct Logger; pub fn log(logger: Logger) { logger.require_auth(); }",
+        )],
+    );
+}
+```
+
+The helper requires exactly one candidate for the selected operator, checks
+the exact original/replacement text, validates reported byte coordinates,
+reparses the edited Rust syntax, and checks each named negative case for zero
+candidates. It uses the shipped discovery CLI on temporary, dependency-free
+source projects and removes them with a drop guard, including on assertion
+failure. This is syntax/discovery conformance, not an SDK compile-viability
+or mutation-outcome test.
+
+The existing multiline regression now uses the helper for **TOKEN-001,
+EVENT-001, and TTL-001**, retaining comment/span checks and adding generic
+receiver and quoted-source negatives for each family.
+
+```bash
+cargo test --locked --test semantic_accuracy_regressions multiline_event_token_and_ttl_mutations_retain_original_byte_ranges
+```
+
+Expected: one passing regression exercising three operator families and six
+negative family/case combinations. To add another family, supply its
+positive source, exact edit, and at least one narrowly chosen negative case.
+For independently labeled discovery measurements, see
+[the discovery-quality corpus](semantic-discovery-quality.md#independently-labeled-discovery-corpus).
